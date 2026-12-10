@@ -81,6 +81,15 @@ function Inner() {
     if (saved) dirty.current = true; // saved instructor values win over processor until explicitly applied
   }, [reviewsQ.data]);
 
+  // Open the only saved review automatically; with two or more, the instructor picks.
+  const autoOpenedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!teamId || !reviewsQ.data || autoOpenedFor.current === teamId) return;
+    autoOpenedFor.current = teamId;
+    const only = reviewsQ.data.length === 1 ? reviewsQ.data[0] : null;
+    if (only && !videoId) { setUrlText(only.source_url); setVideoId(only.video_id); }
+  }, [teamId, reviewsQ.data, videoId]);
+
   const loadedFor = useRef<string | null>(null);
   useEffect(() => {
     // Reset only when a different video is selected and its saved reviews are known; never on refetch.
@@ -174,9 +183,9 @@ function Inner() {
       </section>
 
       {teamId && <section className="mb-6 space-y-3">
-        {!!reviewsQ.data?.length && <div className="text-sm"><span className="text-muted-foreground mr-2">Saved links:</span>
-          {reviewsQ.data.map((r) => <Button key={r.id} size="sm" variant={r.video_id === videoId ? "secondary" : "outline"} className="mr-2 mb-1"
-            onClick={() => { setUrlText(r.source_url); setVideoId(r.video_id); }}>{r.video_id}</Button>)}
+        {(reviewsQ.data?.length ?? 0) > 1 && <div className="text-sm"><span className="text-muted-foreground mr-2">Previously reviewed videos:</span>
+          {reviewsQ.data!.map((r) => <Button key={r.id} size="sm" variant={r.video_id === videoId ? "secondary" : "outline"} className="mr-2 mb-1"
+            onClick={() => { setUrlText(r.source_url); setVideoId(r.video_id); }}>{r.video_id} · saved {new Date(r.updated_at).toLocaleDateString("en-US", { timeZone: "America/Detroit", month: "short", day: "numeric", year: "numeric" })}</Button>)}
         </div>}
         <div className="flex flex-wrap items-end gap-2">
           <div className="min-w-0 flex-1"><Label htmlFor="fvr-url">YouTube link</Label>
