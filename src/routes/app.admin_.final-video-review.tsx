@@ -244,6 +244,10 @@ function Inner() {
 
       <div>
         <h2 className="font-semibold mb-1">Individual presence <span className="text-xs font-normal text-muted-foreground">(≥{STUDENT_MIN_SECONDS}s on screen, ≥{STUDENT_MIN_BROLL} B-roll/graphics)</span></h2>
+        {(partial || !verified || students.some((x) => x.screenSeconds == null || x.graphics == null)) && (
+          <div role="status" className="mb-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 print:border-amber-400">
+            Individual counts not measured yet — run the full analysis on the ThinkPad or enter them manually.
+          </div>)}
         <table className="w-full text-sm border-collapse">
           <thead><tr className="border-b border-border text-left"><th className="py-1 pr-2">Student</th><th className="py-1 pr-2">Appearances</th><th className="py-1 pr-2">Seconds</th><th className="py-1 pr-2">B-roll</th><th className="py-1 print:hidden" /></tr></thead>
           <tbody>{students.map((s, i) => <tr key={i} className="border-b border-border">
