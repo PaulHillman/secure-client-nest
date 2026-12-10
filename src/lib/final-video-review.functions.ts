@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { RUBRIC_ROWS, canonicalYouTubeUrl, runtimeDeduction } from "./final-video-review";
+import { MAX_SOURCE_BYTES, byteaHexToBase64, safeFileName, type DeductionFlag } from "./final-project-deductions";
 
 type Ctx = { supabase: any; userId: string };
 async function assertAdmin(ctx: Ctx) {
@@ -77,4 +78,39 @@ export const saveFinalVideoReview = createServerFn({ method: "POST" })
       .select("id, updated_at").single();
     if (error) throw new Error("Could not save review");
     return saved as { id: string; updated_at: string };
+  });
+
+export const listFinalProjectDeductionFlags = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ teamId: uuid }).parse(d))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context);
+    // Never select document_bytes here.
+    const { data: rows, error } = await context.supabase.from("final_project_deduction_flags")
+      .select("id, source_id, term_label, user_id, notification_category, review_status, points_min, points_max, note, created_at, source:final_project_deduction_sources(file_name), profile:profiles(name, first_name, last_name)")
+      .eq("team_id", data.teamId).order("created_at", { ascending: true });
+    if (error) throw new Error("Could not load deduction flags");
+    const flags: DeductionFlag[] = (rows ?? []).map((r: any) => ({
+      id: r.id, sourceId: r.source_id, sourceFileName: r.source?.file_name ?? null, termLabel: r.term_label,
+      userId: r.user_id,
+      studentName: r.profile ? ([r.profile.first_name, r.profile.last_name].filter(Boolean).join(" ") || r.profile.name || "Unknown student") : "Unknown student",
+      category: r.notification_category, reviewStatus: r.review_status,
+      pointsMin: r.points_min, pointsMax: r.points_max, note: r.note, createdAt: r.created_at,
+    }));
+    return flags.sort((a, b) => a.studentName.localeCompare(b.studentName));
+  });
+
+export const downloadFinalProjectDeductionSource = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ sourceId: uuid }).parse(d))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context);
+    const { data: row, error } = await context.supabase.from("final_project_deduction_sources")
+      .select("id, file_name, content_type, document_bytes").eq("id", data.sourceId).maybeSingle();
+    if (error || !row) throw new Error("Source not found");
+    if (!row.document_bytes) throw new Error("No document stored for this source");
+    const { base64, size } = byteaHexToBase64(String(row.document_bytes));
+    if (size > MAX_SOURCE_BYTES) throw new Error("Source document too large");
+    const ct = typeof row.content_type === "string" && /^[\w.+-]+\/[\w.+-]+$/.test(row.content_type) ? row.content_type : "application/octet-stream";
+    return { fileName: safeFileName(row.file_name), contentType: ct, base64, size };
   });

@@ -17,6 +17,7 @@ import {
   type BridgeSummary, type FindingStatus, type LocalStatus, type RubricRow, type StudentRow,
 } from "@/lib/final-video-review";
 import { listFinalVideoReviews, listFinalVideoTeams, saveFinalVideoReview } from "@/lib/final-video-review.functions";
+import { FinalProjectDeductions } from "@/components/admin/FinalProjectDeductions";
 
 export const Route = createFileRoute("/app/admin_/final-video-review")({
   head: () => ({ meta: [
@@ -204,6 +205,8 @@ function Inner() {
         </span>
       </section>}
     </div>
+    {teamId && <FinalProjectDeductions teamId={teamId} />}
+
 
     {videoId && team && <section className="space-y-5">
       <header className="hidden print:block"><h1 className="text-xl font-semibold">Final Video Review</h1></header>

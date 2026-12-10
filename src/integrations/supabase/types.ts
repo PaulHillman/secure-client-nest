@@ -937,6 +937,102 @@ export type Database = {
           },
         ]
       }
+      final_project_deduction_flags: {
+        Row: {
+          created_at: string
+          id: string
+          note: string | null
+          notification_category: string | null
+          points_max: number | null
+          points_min: number | null
+          review_status: string | null
+          source_id: string | null
+          team_id: string | null
+          term_label: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          note?: string | null
+          notification_category?: string | null
+          points_max?: number | null
+          points_min?: number | null
+          review_status?: string | null
+          source_id?: string | null
+          team_id?: string | null
+          term_label?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          note?: string | null
+          notification_category?: string | null
+          points_max?: number | null
+          points_min?: number | null
+          review_status?: string | null
+          source_id?: string | null
+          team_id?: string | null
+          term_label?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "final_project_deduction_flags_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "final_project_deduction_sources"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "final_project_deduction_flags_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "final_project_deduction_flags_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      final_project_deduction_sources: {
+        Row: {
+          content_type: string | null
+          created_at: string
+          document_bytes: string | null
+          file_name: string | null
+          id: string
+          source_key: string | null
+          term_label: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          content_type?: string | null
+          created_at?: string
+          document_bytes?: string | null
+          file_name?: string | null
+          id?: string
+          source_key?: string | null
+          term_label?: string | null
+        }
+        Update: {
+          content_type?: string | null
+          created_at?: string
+          document_bytes?: string | null
+          file_name?: string | null
+          id?: string
+          source_key?: string | null
+          term_label?: string | null
+        }
+        Relationships: []
+      }
       final_video_reviews: {
         Row: {
           created_at: string

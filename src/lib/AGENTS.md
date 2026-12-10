@@ -3,3 +3,4 @@
 - Template coverage uses linked current versions, matching vault object fingerprints and folders, excludes test teams, and retains weekly read-only audit snapshots; presence alone cannot prove synchronization.
 # Final Video Review
 - Reviews are keyed by team ID + YouTube ID (upsert), admin-only via RLS and server has_role checks; transcripts/recordings stay on the local Chrome extension processor, only edited summaries are saved.
+- Final project deduction flags are admin-only grading references (RLS SELECT/INSERT + server has_role); listings never select document_bytes, source download is per exact ID, size-bounded, safe filename.
