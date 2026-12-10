@@ -281,6 +281,13 @@
       "when": 1794578618361,
       "tag": "0039_template_distribution_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796921487001,
+      "tag": "0040_final_video_reviews",
+      "breakpoints": true
     }
   ]
 }

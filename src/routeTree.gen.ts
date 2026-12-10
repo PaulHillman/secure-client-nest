@@ -29,6 +29,7 @@ import { Route as ApiPublicCalendlyBookingRouteImport } from './routes/api/publi
 import { Route as ApiPublicFileDownloadRouteImport } from './routes/api/public/file-download'
 import { Route as AppAdminAwaitingReviewRouteImport } from './routes/app.admin_.awaiting-review'
 import { Route as AppAdminCompetitionGradingRouteImport } from './routes/app.admin_.competition-grading'
+import { Route as AppAdminFinalVideoReviewRouteImport } from './routes/app.admin_.final-video-review'
 import { Route as AppAdminHealthReviewGuideRouteImport } from './routes/app.admin_.health-review-guide'
 import { Route as AppAdminPeerReviewAssessmentsRouteImport } from './routes/app.admin_.peer-review-assessments'
 import { Route as AppAdminPeerReviewCriteriaRouteImport } from './routes/app.admin_.peer-review-criteria'
@@ -146,6 +147,12 @@ const AppAdminCompetitionGradingRoute =
     path: '/admin/competition-grading',
     getParentRoute: () => AppRoute,
   } as any)
+const AppAdminFinalVideoReviewRoute =
+  AppAdminFinalVideoReviewRouteImport.update({
+    id: '/admin_/final-video-review',
+    path: '/admin/final-video-review',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppAdminHealthReviewGuideRoute =
   AppAdminHealthReviewGuideRouteImport.update({
     id: '/admin_/health-review-guide',
@@ -249,6 +256,7 @@ export interface FileRoutesByFullPath {
   '/api/public/file-download': typeof ApiPublicFileDownloadRoute
   '/app/admin/awaiting-review': typeof AppAdminAwaitingReviewRoute
   '/app/admin/competition-grading': typeof AppAdminCompetitionGradingRoute
+  '/app/admin/final-video-review': typeof AppAdminFinalVideoReviewRoute
   '/app/admin/health-review-guide': typeof AppAdminHealthReviewGuideRoute
   '/app/admin/peer-review-assessments': typeof AppAdminPeerReviewAssessmentsRoute
   '/app/admin/peer-review-criteria': typeof AppAdminPeerReviewCriteriaRoute
@@ -285,6 +293,7 @@ export interface FileRoutesByTo {
   '/api/public/file-download': typeof ApiPublicFileDownloadRoute
   '/app/admin/awaiting-review': typeof AppAdminAwaitingReviewRoute
   '/app/admin/competition-grading': typeof AppAdminCompetitionGradingRoute
+  '/app/admin/final-video-review': typeof AppAdminFinalVideoReviewRoute
   '/app/admin/health-review-guide': typeof AppAdminHealthReviewGuideRoute
   '/app/admin/peer-review-assessments': typeof AppAdminPeerReviewAssessmentsRoute
   '/app/admin/peer-review-criteria': typeof AppAdminPeerReviewCriteriaRoute
@@ -322,6 +331,7 @@ export interface FileRoutesById {
   '/api/public/file-download': typeof ApiPublicFileDownloadRoute
   '/app/admin_/awaiting-review': typeof AppAdminAwaitingReviewRoute
   '/app/admin_/competition-grading': typeof AppAdminCompetitionGradingRoute
+  '/app/admin_/final-video-review': typeof AppAdminFinalVideoReviewRoute
   '/app/admin_/health-review-guide': typeof AppAdminHealthReviewGuideRoute
   '/app/admin_/peer-review-assessments': typeof AppAdminPeerReviewAssessmentsRoute
   '/app/admin_/peer-review-criteria': typeof AppAdminPeerReviewCriteriaRoute
@@ -360,6 +370,7 @@ export interface FileRouteTypes {
     | '/api/public/file-download'
     | '/app/admin/awaiting-review'
     | '/app/admin/competition-grading'
+    | '/app/admin/final-video-review'
     | '/app/admin/health-review-guide'
     | '/app/admin/peer-review-assessments'
     | '/app/admin/peer-review-criteria'
@@ -396,6 +407,7 @@ export interface FileRouteTypes {
     | '/api/public/file-download'
     | '/app/admin/awaiting-review'
     | '/app/admin/competition-grading'
+    | '/app/admin/final-video-review'
     | '/app/admin/health-review-guide'
     | '/app/admin/peer-review-assessments'
     | '/app/admin/peer-review-criteria'
@@ -432,6 +444,7 @@ export interface FileRouteTypes {
     | '/api/public/file-download'
     | '/app/admin_/awaiting-review'
     | '/app/admin_/competition-grading'
+    | '/app/admin_/final-video-review'
     | '/app/admin_/health-review-guide'
     | '/app/admin_/peer-review-assessments'
     | '/app/admin_/peer-review-criteria'
@@ -604,6 +617,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdminCompetitionGradingRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/admin_/final-video-review': {
+      id: '/app/admin_/final-video-review'
+      path: '/admin/final-video-review'
+      fullPath: '/app/admin/final-video-review'
+      preLoaderRoute: typeof AppAdminFinalVideoReviewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/admin_/health-review-guide': {
       id: '/app/admin_/health-review-guide'
       path: '/admin/health-review-guide'
@@ -732,6 +752,7 @@ interface AppRouteChildren {
   AppVaultOverviewRoute: typeof AppVaultOverviewRoute
   AppAdminAwaitingReviewRoute: typeof AppAdminAwaitingReviewRoute
   AppAdminCompetitionGradingRoute: typeof AppAdminCompetitionGradingRoute
+  AppAdminFinalVideoReviewRoute: typeof AppAdminFinalVideoReviewRoute
   AppAdminHealthReviewGuideRoute: typeof AppAdminHealthReviewGuideRoute
   AppAdminPeerReviewAssessmentsRoute: typeof AppAdminPeerReviewAssessmentsRoute
   AppAdminPeerReviewCriteriaRoute: typeof AppAdminPeerReviewCriteriaRoute
@@ -757,6 +778,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppVaultOverviewRoute: AppVaultOverviewRoute,
   AppAdminAwaitingReviewRoute: AppAdminAwaitingReviewRoute,
   AppAdminCompetitionGradingRoute: AppAdminCompetitionGradingRoute,
+  AppAdminFinalVideoReviewRoute: AppAdminFinalVideoReviewRoute,
   AppAdminHealthReviewGuideRoute: AppAdminHealthReviewGuideRoute,
   AppAdminPeerReviewAssessmentsRoute: AppAdminPeerReviewAssessmentsRoute,
   AppAdminPeerReviewCriteriaRoute: AppAdminPeerReviewCriteriaRoute,

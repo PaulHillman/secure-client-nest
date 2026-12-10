@@ -38,3 +38,5 @@
 - [x] Save alpha-sequence preference to project memory
 
 - [x] Raise automatic peer-review grading reasoning effort to high (same model, no regrades)
+
+- [x] Admin → Final Video Review page with local processor bridge, saved summaries and print
