@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import { strict as assert } from "node:assert";
-import { parseYouTubeVideoId, canonicalYouTubeUrl, runtimeDeduction, rubricFromFindings, meetsScreenTime, meetsBroll } from "./final-video-review";
+import { parseYouTubeVideoId, canonicalYouTubeUrl, normalizeGeminiSummary, runtimeDeduction, rubricFromFindings, meetsScreenTime, meetsBroll } from "./final-video-review";
 
 describe("parseYouTubeVideoId", () => {
   test("accepts watch and share URLs", () => {
@@ -39,5 +39,27 @@ describe("rubric and student thresholds", () => {
     assert.equal(meetsScreenTime({ name: "a", screenSeconds: 89 }), false);
     assert.equal(meetsBroll({ name: "a", graphics: 4 }), true);
     assert.equal(meetsBroll({ name: "a", graphics: 3 }), false);
+  });
+});
+
+describe("Gemini draft", () => {
+  const roster = ["Student One", "Student Two"];
+  test("lists every roster member and leaves skipped ones unmeasured", () => {
+    const g = normalizeGeminiSummary({ runtimeSeconds: 700, findings: [], students: [{ name: "student one", screenSeconds: 95 }] }, roster);
+    assert.deepEqual(g.students, [{ name: "Student One", screenSeconds: 95 }, { name: "Student Two", screenSeconds: null }]);
+  });
+  test("unsure or missing rubric answers stay needs_review", () => {
+    const g = normalizeGeminiSummary({ runtimeSeconds: 700, findings: [{ key: "competitors", status: "maybe", detail: "x" }], students: [] }, roster);
+    assert.equal(g.findings.length, 5);
+    assert.ok(g.findings.every((f) => f.status === "needs_review"));
+  });
+  test("on-screen time longer than the video is not accepted", () => {
+    const g = normalizeGeminiSummary({ runtimeSeconds: 700, findings: [], students: [{ name: "Student One", screenSeconds: 900 }] }, roster);
+    assert.equal(g.students[0]?.screenSeconds, null);
+  });
+  test("unreadable answer yields an empty draft, never invented numbers", () => {
+    const g = normalizeGeminiSummary("nonsense", roster);
+    assert.equal(g.runtimeSeconds, null);
+    assert.ok(g.students.every((x) => x.screenSeconds === null));
   });
 });

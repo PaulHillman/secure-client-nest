@@ -83,6 +83,38 @@ export function rubricFromFindings(findings: BridgeSummary["findings"]): RubricR
   return rows;
 }
 
+export interface GeminiSummary {
+  runtimeSeconds: number | null;
+  findings: RubricRow[];
+  students: Array<{ name: string; screenSeconds: number | null }>;
+}
+
+const wholeSeconds = (v: unknown, max: number) =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v) : null;
+
+/**
+ * Cleans a Gemini draft: only the five named rubric rows, unsure answers stay "needs_review",
+ * every roster member is listed (unmeasured when Gemini skipped them), and no one's
+ * on-screen time can exceed the video's runtime.
+ */
+export function normalizeGeminiSummary(raw: unknown, roster: string[]): GeminiSummary {
+  const r = (raw && typeof raw === "object" ? raw : {}) as { runtimeSeconds?: unknown; findings?: unknown; students?: unknown };
+  const runtimeSeconds = wholeSeconds(r.runtimeSeconds, 6 * 3600);
+  const findings = rubricFromFindings(Array.isArray(r.findings)
+    ? r.findings.filter((f): f is { key: string; status: FindingStatus; detail: string } => !!f && typeof f === "object")
+      .map((f) => ({ key: String(f.key), status: f.status, detail: String(f.detail ?? "").slice(0, 2000) }))
+    : []);
+  const cap = runtimeSeconds ?? 6 * 3600;
+  const seen = (Array.isArray(r.students) ? r.students : [])
+    .filter((x): x is { name: unknown; screenSeconds?: unknown } => !!x && typeof x === "object")
+    .map((x) => ({ name: String(x.name ?? "").trim().slice(0, 120), screenSeconds: wholeSeconds(x.screenSeconds, cap) }))
+    .filter((x) => x.name);
+  const norm = (n: string) => n.toLowerCase().replace(/[^a-z]/g, "");
+  const students = roster.map((name) => ({ name, screenSeconds: seen.find((x) => norm(x.name) === norm(name))?.screenSeconds ?? null }));
+  for (const x of seen) if (!roster.some((n) => norm(n) === norm(x.name))) students.push(x);
+  return { runtimeSeconds, findings, students };
+}
+
 // ---- Local Chrome extension bridge ----
 type ChromeLike = { runtime?: { sendMessage?: (id: string, msg: unknown, cb: (r: unknown) => void) => void; lastError?: { message?: string } } };
 export type BridgeResult<T> = ({ ok: true } & T) | { ok: false; error: string };

@@ -4,3 +4,4 @@
 # Final Video Review
 - Reviews are keyed by team ID + YouTube ID (upsert), admin-only via RLS and server has_role checks; transcripts/recordings stay on the local Chrome extension processor, only edited summaries are saved.
 - Final project deduction flags are admin-only grading references (RLS SELECT/INSERT + server has_role); listings never select document_bytes, source download is per exact ID, size-bounded, safe filename.
+- Final Video Review Gemini analysis is an admin-only server function returning an unsaved draft (runtime, rubric evidence, on-screen seconds) from the YouTube link; only the explicit Save review persists it, and transcripts are never stored.

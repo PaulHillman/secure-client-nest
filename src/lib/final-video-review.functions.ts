@@ -114,3 +114,30 @@ export const downloadFinalProjectDeductionSource = createServerFn({ method: "POS
     const ct = typeof row.content_type === "string" && /^[\w.+-]+\/[\w.+-]+$/.test(row.content_type) ? row.content_type : "application/octet-stream";
     return { fileName: safeFileName(row.file_name), contentType: ct, base64, size };
   });
+
+/** Gemini watches the team's YouTube video and returns a draft. Nothing is saved; the instructor reviews and saves. */
+export const analyzeFinalVideoWithGemini = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ teamId: uuid, videoId }).parse(d))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context);
+    const { data: team } = await context.supabase.from("teams").select("id").eq("id", data.teamId).maybeSingle();
+    if (!team) throw new Error("Team not found");
+    const { data: members } = await context.supabase.from("team_members")
+      .select("profile:profiles(name, first_name, last_name, is_withdrawn)").eq("team_id", data.teamId);
+    const roster: string[] = (members ?? [])
+      .filter((m: any) => m.profile && !m.profile.is_withdrawn)
+      .map((m: any) => [m.profile.first_name, m.profile.last_name].filter(Boolean).join(" ").trim() || String(m.profile.name ?? "").trim())
+      .filter(Boolean).sort((a: string, b: string) => a.localeCompare(b));
+    const { analyzeVideoWithGemini } = await import("./final-video-gemini.server");
+    try {
+      return { ok: true as const, summary: await analyzeVideoWithGemini(data.videoId, roster) };
+    } catch (e) {
+      console.error("Gemini final video analysis failed", e);
+      const { GatewayError } = await import("@lovable.dev/ai-gateway");
+      const status = e instanceof GatewayError ? e.httpStatus : undefined;
+      return { ok: false as const, error: status === 402 ? "AI credits have run out. Add credits, then try again."
+        : status === 429 ? "Gemini is busy right now. Wait a minute, then try again."
+        : "Gemini could not analyze this video. Check that it is public or unlisted on YouTube, then try again." };
+    }
+  });

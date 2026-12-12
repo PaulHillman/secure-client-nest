@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { ArrowLeft, ExternalLink, FileText, Printer, RefreshCw, Save } from "lucide-react";
+import { ArrowLeft, ExternalLink, FileText, Printer, RefreshCw, Save, Sparkles } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,11 +12,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  RUBRIC_ROWS, STUDENT_MIN_BROLL, STUDENT_MIN_SECONDS, canonicalYouTubeUrl, defaultRubric, formatRuntime,
-  meetsBroll, meetsScreenTime, parseYouTubeVideoId, rubricFromFindings, runtimeDeduction, sendBridge,
+  RUBRIC_ROWS, STUDENT_MIN_SECONDS, canonicalYouTubeUrl, defaultRubric, formatRuntime,
+  meetsScreenTime, parseYouTubeVideoId, rubricFromFindings, runtimeDeduction, sendBridge,
   type BridgeSummary, type FindingStatus, type LocalStatus, type RubricRow, type StudentRow,
 } from "@/lib/final-video-review";
-import { listFinalVideoReviews, listFinalVideoTeams, saveFinalVideoReview } from "@/lib/final-video-review.functions";
+import { analyzeFinalVideoWithGemini, listFinalVideoReviews, listFinalVideoTeams, saveFinalVideoReview } from "@/lib/final-video-review.functions";
 import { FinalProjectDeductions } from "@/components/admin/FinalProjectDeductions";
 
 export const Route = createFileRoute("/app/admin_/final-video-review")({
@@ -44,6 +44,7 @@ function Inner() {
   const teamsFn = useServerFn(listFinalVideoTeams);
   const reviewsFn = useServerFn(listFinalVideoReviews);
   const saveFn = useServerFn(saveFinalVideoReview);
+  const geminiFn = useServerFn(analyzeFinalVideoWithGemini);
   const teamsQ = useQuery({ queryKey: ["admin", "final-video", "teams"], queryFn: () => teamsFn() });
 
   const [course, setCourse] = useState("");
@@ -150,6 +151,29 @@ function Inner() {
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save review"),
   });
 
+  // Gemini watches the YouTube video and drafts runtime, rubric evidence and on-screen time. Nothing saves until Save review.
+  const [geminiDraft, setGeminiDraft] = useState(false);
+  const gemini = useMutation({
+    mutationFn: async () => {
+      const forVideo = videoId!;
+      const r = await geminiFn({ data: { teamId, videoId: forVideo } });
+      if (!r.ok) throw new Error(r.error);
+      return { forVideo, summary: r.summary };
+    },
+    onSuccess: ({ forVideo, summary }) => {
+      if (loadedFor.current !== forVideo) return; // instructor moved to another video meanwhile
+      dirty.current = true;
+      if (summary.runtimeSeconds != null) setRuntime(String(summary.runtimeSeconds));
+      setRubric(summary.findings); setPartial(false); setVerified(false);
+      // Keep any saved appearance/B-roll values; only on-screen seconds come from Gemini.
+      setStudents((prev) => summary.students.map((g) => ({ ...prev.find((x) => x.name.trim().toLowerCase() === g.name.toLowerCase()), name: g.name, screenSeconds: g.screenSeconds })));
+      setGeminiDraft(true);
+      toast.success("Gemini draft loaded — check it, then Save review");
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Gemini could not analyze this video"),
+  });
+  useEffect(() => { setGeminiDraft(false); }, [videoId]);
+
   const openReport = async () => {
     if (!videoId) return;
     const r = await sendBridge("open-report", { videoId, teamKey: String(teamId) });
@@ -214,6 +238,12 @@ function Inner() {
         </span>
       </section>}
     </div>
+    {videoId && <section className="mb-6 rounded-md border border-border p-3 text-sm flex flex-wrap items-center gap-3 print:hidden">
+      <span className="font-medium">Gemini:</span>
+      <span className="text-muted-foreground min-w-0 flex-1">{gemini.isPending ? "Watching the video — usually under a minute. Keep this page open."
+        : "Watches the YouTube video for you and drafts the runtime, rubric evidence and each student's time on screen."}</span>
+      <Button size="sm" onClick={() => gemini.mutate()} disabled={gemini.isPending}><Sparkles className="mr-1 h-3.5 w-3.5" />{gemini.isPending ? "Analyzing…" : "Analyze with Gemini"}</Button>
+    </section>}
     {teamId && <FinalProjectDeductions teamId={teamId} />}
 
 
@@ -243,18 +273,19 @@ function Inner() {
       </table>
 
       <div>
-        <h2 className="font-semibold mb-1">Individual presence <span className="text-xs font-normal text-muted-foreground">(≥{STUDENT_MIN_SECONDS}s on screen, ≥{STUDENT_MIN_BROLL} B-roll/graphics)</span></h2>
-        {(partial || !verified || students.some((x) => x.screenSeconds == null || x.graphics == null)) && (
+        <h2 className="font-semibold mb-1">Individual presence <span className="text-xs font-normal text-muted-foreground">(≥{STUDENT_MIN_SECONDS}s on screen)</span></h2>
+        {(students.length === 0 || students.some((x) => x.screenSeconds == null)) ? (
           <div role="status" className="mb-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 print:border-amber-400">
-            Individual counts not measured yet — run the full analysis on the ThinkPad or enter them manually.
+            On-screen time not measured yet — click Analyze with Gemini or enter it manually.
+          </div>) : geminiDraft && !verified && (
+          <div role="status" className="mb-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 print:hidden">
+            Gemini estimates — spot-check them, then tick Verified. B-roll is not counted here; judge it while watching.
           </div>)}
         <table className="w-full text-sm border-collapse">
-          <thead><tr className="border-b border-border text-left"><th className="py-1 pr-2">Student</th><th className="py-1 pr-2">Appearances</th><th className="py-1 pr-2">Seconds</th><th className="py-1 pr-2">B-roll</th><th className="py-1 print:hidden" /></tr></thead>
+          <thead><tr className="border-b border-border text-left"><th className="py-1 pr-2">Student</th><th className="py-1 pr-2">Seconds on screen</th><th className="py-1 print:hidden" /></tr></thead>
           <tbody>{students.map((s, i) => <tr key={i} className="border-b border-border">
             <td className="py-1 pr-2"><Input aria-label="Student name" className="print:hidden" value={s.name} onChange={(e) => setStudent(i, { name: e.target.value })} /><span className="hidden print:inline">{s.name}</span></td>
-            <td className="py-1 pr-2"><Input aria-label="Appearances" type="number" className="w-24 print:hidden" value={s.appearances ?? ""} onChange={(e) => setStudent(i, { appearances: num(e.target.value) })} /><span className="hidden print:inline">{s.appearances ?? "—"}</span></td>
-            <td className={`py-1 pr-2 ${s.screenSeconds == null ? "" : meetsScreenTime(s) ? "text-success" : "text-destructive"}`}><Input aria-label="Seconds" type="number" className="w-24 print:hidden" value={s.screenSeconds ?? ""} onChange={(e) => setStudent(i, { screenSeconds: num(e.target.value) })} /><span className="hidden print:inline">{s.screenSeconds ?? "—"}</span></td>
-            <td className={`py-1 pr-2 ${s.graphics == null ? "" : meetsBroll(s) ? "text-success" : "text-destructive"}`}><Input aria-label="B-roll" type="number" className="w-24 print:hidden" value={s.graphics ?? ""} onChange={(e) => setStudent(i, { graphics: num(e.target.value) })} /><span className="hidden print:inline">{s.graphics ?? "—"}</span></td>
+            <td className={`py-1 pr-2 ${s.screenSeconds == null ? "" : meetsScreenTime(s) ? "text-success" : "text-destructive"}`}><Input aria-label="Seconds on screen" type="number" className="w-24 print:hidden" value={s.screenSeconds ?? ""} onChange={(e) => setStudent(i, { screenSeconds: num(e.target.value) })} /><span className="hidden print:inline">{s.screenSeconds ?? "—"}</span></td>
             <td className="py-1 print:hidden"><Button size="sm" variant="ghost" onClick={() => { touch(); setStudents((x) => x.filter((_, j) => j !== i)); }}>Remove</Button></td>
           </tr>)}</tbody>
         </table>
