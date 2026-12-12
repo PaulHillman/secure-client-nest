@@ -59,7 +59,6 @@ export const saveFinalVideoReview = createServerFn({ method: "POST" })
     rubric: z.array(z.object({ key: z.enum(RUBRIC_ROWS.map((r) => r.key) as [string, ...string[]]), status, detail: z.string().max(2000) })).length(5),
     students: z.array(z.object({ name: z.string().min(1).max(120), appearances: num, screenSeconds: num, graphics: num })).max(20),
     notes: z.string().max(5000).nullable().optional(),
-    localStatus: z.string().max(20).nullable().optional(),
   }).parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
@@ -70,7 +69,7 @@ export const saveFinalVideoReview = createServerFn({ method: "POST" })
       term_label: data.termLabel ?? null, runtime_seconds: data.runtimeSeconds ?? null,
       deduction_percent: runtimeDeduction(data.runtimeSeconds) ?? 0,
       partial: data.partial, verified: data.verified, rubric: data.rubric, students: data.students,
-      notes: data.notes ?? null, local_status: data.localStatus ?? null, updated_by: context.userId,
+      notes: data.notes ?? null, updated_by: context.userId,
     };
     // Upsert on (team_id, video_id) so retries never create duplicates.
     const { data: saved, error } = await context.supabase.from("final_video_reviews")

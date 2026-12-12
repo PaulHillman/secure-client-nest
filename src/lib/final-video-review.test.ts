@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import { strict as assert } from "node:assert";
-import { parseYouTubeVideoId, canonicalYouTubeUrl, normalizeGeminiSummary, runtimeDeduction, rubricFromFindings, meetsScreenTime, meetsBroll } from "./final-video-review";
+import { parseYouTubeVideoId, canonicalYouTubeUrl, normalizeGeminiSummary, runtimeDeduction, rubricFromFindings, meetsScreenTime } from "./final-video-review";
 
 describe("parseYouTubeVideoId", () => {
   test("accepts watch and share URLs", () => {
@@ -34,11 +34,9 @@ describe("rubric and student thresholds", () => {
     assert.equal(rows.find((r) => r.key === "competitors")?.status, "met");
     assert.equal(rows.find((r) => r.key === "org_chart")?.status, "needs_review");
   });
-  test("90 seconds and 4 B-roll", () => {
+  test("90 seconds on screen", () => {
     assert.equal(meetsScreenTime({ name: "a", screenSeconds: 90 }), true);
     assert.equal(meetsScreenTime({ name: "a", screenSeconds: 89 }), false);
-    assert.equal(meetsBroll({ name: "a", graphics: 4 }), true);
-    assert.equal(meetsBroll({ name: "a", graphics: 3 }), false);
   });
 });
 

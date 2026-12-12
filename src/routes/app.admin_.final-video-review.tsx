@@ -3,18 +3,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { ArrowLeft, ExternalLink, FileText, Printer, RefreshCw, Save, Sparkles } from "lucide-react";
+import { ArrowLeft, ExternalLink, Printer, Save, Sparkles } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   RUBRIC_ROWS, STUDENT_MIN_SECONDS, canonicalYouTubeUrl, defaultRubric, formatRuntime,
-  meetsScreenTime, parseYouTubeVideoId, rubricFromFindings, runtimeDeduction, sendBridge,
-  type BridgeSummary, type FindingStatus, type LocalStatus, type RubricRow, type StudentRow,
+  meetsScreenTime, parseYouTubeVideoId, rubricFromFindings, runtimeDeduction,
+  type FindingStatus, type RubricRow, type StudentRow,
 } from "@/lib/final-video-review";
 import { analyzeFinalVideoWithGemini, listFinalVideoReviews, listFinalVideoTeams, saveFinalVideoReview } from "@/lib/final-video-review.functions";
 import { FinalProjectDeductions } from "@/components/admin/FinalProjectDeductions";
@@ -30,7 +29,6 @@ export const Route = createFileRoute("/app/admin_/final-video-review")({
 
 const sel = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
 const STATUS_LABEL: Record<FindingStatus, string> = { met: "Met", needs_review: "Needs review", not_met: "Not met" };
-type Processor = { state: "checking" | "connected" | "no-processor" | "unavailable"; status?: LocalStatus; message?: string; summary?: BridgeSummary; error?: string };
 
 function FinalVideoReviewPage() {
   const { isAdmin, loading } = useAuth();
@@ -79,7 +77,6 @@ function Inner() {
     setPartial(saved?.partial ?? false); setVerified(saved?.verified ?? false);
     setRubric(saved ? rubricFromFindings(saved.rubric) : defaultRubric());
     setStudents(saved?.students ?? []); setNotes(saved?.notes ?? "");
-    if (saved) dirty.current = true; // saved instructor values win over processor until explicitly applied
   }, [reviewsQ.data]);
 
   // Open the only saved review automatically; with two or more, the instructor picks.
@@ -100,38 +97,6 @@ function Inner() {
     resetForm(videoId);
   }, [videoId, reviewsQ.data, resetForm]);
 
-  const applySummary = useCallback((s: BridgeSummary) => {
-    if (s.runtimeSeconds != null) setRuntime(String(Math.round(s.runtimeSeconds)));
-    setPartial(!!s.partial); setVerified(!!s.verified);
-    if (s.findings) setRubric(rubricFromFindings(s.findings));
-    if (s.students) setStudents(s.students.map((x) => ({ name: x.name, appearances: x.appearances ?? null, screenSeconds: x.screenSeconds ?? null, graphics: x.graphics ?? null })));
-  }, []);
-
-  // Local processor
-  const [proc, setProc] = useState<Processor>({ state: "checking" });
-  const ping = useCallback(async () => {
-    const r = await sendBridge<{ processor: boolean }>("ping");
-    if (!r.ok) setProc({ state: "unavailable", error: r.error });
-    else setProc((p) => ({ ...p, state: r.processor ? "connected" : "no-processor" }));
-  }, []);
-  useEffect(() => { void ping(); }, [ping]);
-
-  const pollStatus = useCallback(async () => {
-    if (!videoId || !teamId) return;
-    const r = await sendBridge<{ processor: true; status: LocalStatus; message?: string; summary?: BridgeSummary }>("status", { videoId, teamKey: String(teamId) });
-    if (!r.ok) { setProc({ state: "unavailable", error: r.error }); return; }
-    setProc({ state: "connected", status: r.status, message: r.message, summary: r.summary });
-    if (r.summary && !dirty.current && loadedFor.current === videoId) applySummary(r.summary);
-  }, [videoId, teamId, applySummary]);
-
-  useEffect(() => {
-    if (!videoId || !teamId) return;
-    let alive = true;
-    void pollStatus();
-    const t = setInterval(() => { if (alive) void pollStatus(); }, 4000);
-    return () => { alive = false; clearInterval(t); };
-  }, [videoId, teamId, pollStatus]);
-
   const urlError = urlText && !parseYouTubeVideoId(urlText) ? "Enter a YouTube watch or youtu.be share link." : null;
   const applyLink = () => {
     const id = parseYouTubeVideoId(urlText);
@@ -145,14 +110,13 @@ function Inner() {
   const save = useMutation({
     mutationFn: () => saveFn({ data: {
       teamId, videoId: videoId!, termLabel: course || null, runtimeSeconds: Number.isFinite(runtimeNum as number) ? runtimeNum : null,
-      partial, verified, rubric, students: students.filter((s) => s.name.trim()), notes: notes || null, localStatus: proc.status ?? null,
+      partial, verified, rubric, students: students.filter((s) => s.name.trim()), notes: notes || null,
     } }),
     onSuccess: () => { toast.success("Review saved"); void qc.invalidateQueries({ queryKey: ["admin", "final-video", "reviews", teamId] }); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save review"),
   });
 
   // Gemini watches the YouTube video and drafts runtime, rubric evidence and on-screen time. Nothing saves until Save review.
-  const [geminiDraft, setGeminiDraft] = useState(false);
   const gemini = useMutation({
     mutationFn: async () => {
       const forVideo = videoId!;
@@ -167,18 +131,10 @@ function Inner() {
       setRubric(summary.findings); setPartial(false); setVerified(false);
       // Keep any saved appearance/B-roll values; only on-screen seconds come from Gemini.
       setStudents((prev) => summary.students.map((g) => ({ ...prev.find((x) => x.name.trim().toLowerCase() === g.name.toLowerCase()), name: g.name, screenSeconds: g.screenSeconds })));
-      setGeminiDraft(true);
       toast.success("Gemini draft loaded — check it, then Save review");
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Gemini could not analyze this video"),
   });
-  useEffect(() => { setGeminiDraft(false); }, [videoId]);
-
-  const openReport = async () => {
-    if (!videoId) return;
-    const r = await sendBridge("open-report", { videoId, teamKey: String(teamId) });
-    if (!r.ok) toast.error(r.error);
-  };
 
   const num = (v: string) => (v.trim() === "" ? null : Math.max(0, Math.floor(Number(v)) || 0));
   const setStudent = (i: number, patch: Partial<StudentRow>) => { touch(); setStudents((s) => s.map((x, j) => (j === i ? { ...x, ...patch } : x))); };
@@ -187,7 +143,7 @@ function Inner() {
     <div className="print:hidden">
       <Button asChild variant="ghost" size="sm" className="mb-4"><Link to="/app/admin"><ArrowLeft className="mr-2 h-4 w-4" />Admin</Link></Button>
       <h1 className="font-display text-3xl mb-2">Final Video Review</h1>
-      <p className="text-sm text-muted-foreground mb-6">Instructor only. Summaries assist review; you keep final grade control. Transcripts and recordings stay on the local processor.</p>
+      <p className="text-sm text-muted-foreground mb-6">Instructor only. Summaries assist review; you keep final grade control. Gemini drafts are estimates to check against the video.</p>
 
       <section className="grid gap-3 sm:grid-cols-3 mb-4">
         <div><Label htmlFor="fvr-course">Course</Label>
@@ -216,26 +172,11 @@ function Inner() {
             <Input id="fvr-url" value={urlText} placeholder="https://www.youtube.com/watch?v=…" onChange={(e) => setUrlText(e.target.value)} onBlur={applyLink} onKeyDown={(e) => { if (e.key === "Enter") applyLink(); }} /></div>
           <Button variant="outline" onClick={applyLink} disabled={!urlText || !!urlError}>Use link</Button>
           {videoId && <Button asChild>
-            <a href={canonicalYouTubeUrl(videoId)} target="_blank" rel="noopener noreferrer"
-              onClick={() => { void sendBridge("prepare", { videoId, teamKey: String(teamId) }).then((r) => { if (!r.ok) toast.error(`Capture not prepared: ${r.error}`); }); }}>
+            <a href={canonicalYouTubeUrl(videoId)} target="_blank" rel="noopener noreferrer">
               <ExternalLink className="mr-2 h-4 w-4" />Open video</a>
           </Button>}
         </div>
         {urlError && <p className="text-sm text-destructive">{urlError}</p>}
-      </section>}
-
-      {videoId && <section className="mb-6 rounded-md border border-border p-3 text-sm flex flex-wrap items-center gap-3">
-        <span className="font-medium">Local processor:</span>
-        {proc.state === "unavailable" ? <span className="text-muted-foreground">Unavailable — {proc.error}</span>
-          : proc.state === "no-processor" ? <span className="text-muted-foreground">Extension found, processor not running</span>
-          : proc.state === "checking" ? <span className="text-muted-foreground">Checking…</span>
-          : <Badge variant={proc.status === "error" ? "destructive" : "secondary"}>{proc.status ?? "connected"}</Badge>}
-        {proc.message && <span className="text-muted-foreground">{proc.message}</span>}
-        <span className="ml-auto flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => { void ping(); void pollStatus(); }}><RefreshCw className="mr-1 h-3.5 w-3.5" />Retry</Button>
-          {proc.summary && <Button size="sm" variant="outline" onClick={() => { applySummary(proc.summary!); dirty.current = true; }}>Load processor summary</Button>}
-          {proc.status === "ready" && <Button size="sm" variant="outline" onClick={openReport}><FileText className="mr-1 h-3.5 w-3.5" />Open local report</Button>}
-        </span>
       </section>}
     </div>
     {videoId && <section className="mb-6 rounded-md border border-border p-3 text-sm flex flex-wrap items-center gap-3 print:hidden">
@@ -277,7 +218,7 @@ function Inner() {
         {(students.length === 0 || students.some((x) => x.screenSeconds == null)) ? (
           <div role="status" className="mb-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 print:border-amber-400">
             On-screen time not measured yet — click Analyze with Gemini or enter it manually.
-          </div>) : geminiDraft && !verified && (
+          </div>) : !verified && (
           <div role="status" className="mb-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 print:hidden">
             Gemini estimates — spot-check them, then tick Verified. B-roll is not counted here; judge it while watching.
           </div>)}
