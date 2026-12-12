@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { ArrowLeft, ExternalLink, Printer, Save, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ExternalLink, Printer, Save, Sparkles } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   RUBRIC_ROWS, STUDENT_MIN_SECONDS, canonicalYouTubeUrl, defaultRubric, formatRuntime,
-  meetsScreenTime, parseYouTubeVideoId, rubricFromFindings, runtimeDeduction,
+  parseYouTubeVideoId, rubricFromFindings, runtimeDeduction, videoReviewWarnings,
   type FindingStatus, type RubricRow, type StudentRow,
 } from "@/lib/final-video-review";
 import { analyzeFinalVideoWithGemini, listFinalVideoReviews, listFinalVideoTeams, saveFinalVideoReview } from "@/lib/final-video-review.functions";
@@ -22,6 +22,10 @@ export const Route = createFileRoute("/app/admin_/final-video-review")({
   head: () => ({ meta: [
     { title: "Final Video Review — ClientVault Admin" },
     { name: "description", content: "Instructor-only final video review summaries." },
+    { property: "og:title", content: "Final Video Review — ClientVault Admin" },
+    { property: "og:description", content: "Instructor-only video summaries and selective checks before grading." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
     { name: "robots", content: "noindex" },
   ] }),
   component: FinalVideoReviewPage,
@@ -29,6 +33,10 @@ export const Route = createFileRoute("/app/admin_/final-video-review")({
 
 const sel = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
 const STATUS_LABEL: Record<FindingStatus, string> = { met: "Met", needs_review: "Needs review", not_met: "Not met" };
+const amber = "rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100";
+function CheckLabel({ reason }: { reason: string }) {
+  return <span className={`mt-1 flex items-start gap-1 text-xs ${amber}`}><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" /><span><strong>Verify before grading:</strong> {reason}</span></span>;
+}
 
 function FinalVideoReviewPage() {
   const { isAdmin, loading } = useAuth();
@@ -106,6 +114,8 @@ function Inner() {
 
   const runtimeNum = runtime.trim() === "" ? null : Math.max(0, Math.floor(Number(runtime)));
   const deduction = runtimeDeduction(Number.isFinite(runtimeNum as number) ? runtimeNum : null);
+  const warnings = videoReviewWarnings(Number.isFinite(runtimeNum as number) ? runtimeNum : null, students, rubric, verified);
+  const warningFor = (target: string) => warnings.find((w) => w.target === target);
 
   const save = useMutation({
     mutationFn: () => saveFn({ data: {
@@ -192,18 +202,28 @@ function Inner() {
       <header className="hidden print:block"><h1 className="text-xl font-semibold">Final Video Review</h1></header>
       <p className="text-sm">{course} · Section {team.section} · {team.name}{team.displayName ? ` — ${team.displayName}` : ""} · <span className="break-all">{canonicalYouTubeUrl(videoId)}</span></p>
 
+      <section aria-labelledby="fvr-check-heading" className="rounded-md border border-border p-3 text-sm break-inside-avoid">
+        <h2 id="fvr-check-heading" className="font-semibold">Check before grading{warnings.length > 0 ? ` · ${warnings.length} items` : ""}</h2>
+        <p className="mt-1 text-muted-foreground">Amber marks exceptions, not automatic deductions. Other estimates are not guarantees of accuracy.</p>
+        {warnings.length > 0 ? <ul className="mt-3 space-y-2">{warnings.map((w) => <li key={w.target} className={amber}>
+          <a href={`#${w.target}`} className="font-medium underline underline-offset-2">{w.label}</a>: {w.reason}
+        </li>)}</ul> : <p className="mt-2">{verified ? "Review marked Verified — estimate warnings are cleared." : "No priority checks identified. Spot-check the video using your grading rubric."}</p>}
+      </section>
+
       <div className="flex flex-wrap items-end gap-4">
         <div><Label htmlFor="fvr-runtime">Runtime (seconds)</Label>
           <Input id="fvr-runtime" type="number" min={0} className="w-32 print:hidden" value={runtime} onChange={(e) => { touch(); setRuntime(e.target.value); }} /></div>
-        <p className="text-sm">Runtime <strong>{formatRuntime(runtimeNum)}</strong> · Deduction <strong>{deduction == null ? "—" : `${deduction}%`}</strong></p>
+        <div className="text-sm">Runtime <strong>{formatRuntime(runtimeNum)}</strong> · {verified ? "Deduction" : "Possible deduction"} <strong>{deduction == null ? "—" : `${deduction}%`}</strong>
+          {warningFor("fvr-runtime") && <CheckLabel reason={warningFor("fvr-runtime")!.reason} />}</div>
         <label className="flex items-center gap-2 text-sm"><Checkbox checked={partial} onCheckedChange={(v) => { touch(); setPartial(!!v); }} />Partial analysis</label>
         <label className="flex items-center gap-2 text-sm"><Checkbox checked={verified} onCheckedChange={(v) => { touch(); setVerified(!!v); }} />Verified</label>
       </div>
 
       <table className="w-full text-sm border-collapse">
         <thead><tr className="border-b border-border text-left"><th className="py-1 pr-2">Rubric item</th><th className="py-1 pr-2 w-40">Status</th><th className="py-1">Detail</th></tr></thead>
-        <tbody>{rubric.map((r, i) => <tr key={r.key} className="border-b border-border align-top">
-          <td className="py-1 pr-2">{RUBRIC_ROWS.find((x) => x.key === r.key)?.label}</td>
+        <tbody>{rubric.map((r, i) => <tr id={`fvr-rubric-${r.key}`} key={r.key} className="border-b border-border align-top scroll-mt-6">
+          <td className="py-1 pr-2">{RUBRIC_ROWS.find((x) => x.key === r.key)?.label}
+            {warningFor(`fvr-rubric-${r.key}`) && <CheckLabel reason={warningFor(`fvr-rubric-${r.key}`)!.reason} />}</td>
           <td className="py-1 pr-2">
             <select aria-label={`${r.key} status`} className={`${sel} print:hidden`} value={r.status} onChange={(e) => { touch(); setRubric((rs) => rs.map((x, j) => (j === i ? { ...x, status: e.target.value as FindingStatus } : x))); }}>
               {(["met", "needs_review", "not_met"] as FindingStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
@@ -213,20 +233,16 @@ function Inner() {
         </tr>)}</tbody>
       </table>
 
-      <div>
+      <div id="fvr-presence" className="scroll-mt-6">
         <h2 className="font-semibold mb-1">Individual presence <span className="text-xs font-normal text-muted-foreground">(≥{STUDENT_MIN_SECONDS}s on screen)</span></h2>
-        {(students.length === 0 || students.some((x) => x.screenSeconds == null)) ? (
-          <div role="status" className="mb-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 print:border-amber-400">
-            On-screen time not measured yet — click Analyze with Gemini or enter it manually.
-          </div>) : !verified && (
-          <div role="status" className="mb-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 print:hidden">
-            Gemini estimates — spot-check them, then tick Verified. B-roll is not counted here; judge it while watching.
-          </div>)}
+        <p className="mb-2 text-sm text-muted-foreground">{verified ? "Verified review." : "Screen times are estimates. Amber only marks missing, below-minimum or borderline times (up to 100s), or impossible totals."} B-roll is a manual check.</p>
+        {warningFor("fvr-presence") && <CheckLabel reason={warningFor("fvr-presence")!.reason} />}
         <table className="w-full text-sm border-collapse">
           <thead><tr className="border-b border-border text-left"><th className="py-1 pr-2">Student</th><th className="py-1 pr-2">Seconds on screen</th><th className="py-1 print:hidden" /></tr></thead>
-          <tbody>{students.map((s, i) => <tr key={i} className="border-b border-border">
+          <tbody>{students.map((s, i) => <tr id={`fvr-student-${i}`} key={i} className="border-b border-border scroll-mt-6">
             <td className="py-1 pr-2"><Input aria-label="Student name" className="print:hidden" value={s.name} onChange={(e) => setStudent(i, { name: e.target.value })} /><span className="hidden print:inline">{s.name}</span></td>
-            <td className={`py-1 pr-2 ${s.screenSeconds == null ? "" : meetsScreenTime(s) ? "text-success" : "text-destructive"}`}><Input aria-label="Seconds on screen" type="number" className="w-24 print:hidden" value={s.screenSeconds ?? ""} onChange={(e) => setStudent(i, { screenSeconds: num(e.target.value) })} /><span className="hidden print:inline">{s.screenSeconds ?? "—"}</span></td>
+            <td className="py-1 pr-2"><Input aria-label="Seconds on screen" type="number" className="w-24 print:hidden" value={s.screenSeconds ?? ""} onChange={(e) => setStudent(i, { screenSeconds: num(e.target.value) })} /><span className="hidden print:inline">{s.screenSeconds ?? "—"}</span>
+              {warningFor(`fvr-student-${i}`) && <CheckLabel reason={warningFor(`fvr-student-${i}`)!.reason} />}</td>
             <td className="py-1 print:hidden"><Button size="sm" variant="ghost" onClick={() => { touch(); setStudents((x) => x.filter((_, j) => j !== i)); }}>Remove</Button></td>
           </tr>)}</tbody>
         </table>

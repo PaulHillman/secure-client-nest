@@ -55,6 +55,34 @@ export function formatRuntime(seconds: number | null | undefined) {
 
 export const meetsScreenTime = (s: StudentRow) => s.screenSeconds != null && s.screenSeconds >= STUDENT_MIN_SECONDS;
 
+// Review priorities only: these never change grading thresholds or saved findings.
+export interface VideoReviewWarning { target: string; label: string; reason: string }
+export function videoReviewWarnings(runtime: number | null, students: StudentRow[], rubric: RubricRow[], verified: boolean): VideoReviewWarning[] {
+  if (verified) return [];
+  const warnings: VideoReviewWarning[] = [];
+  const deduction = runtimeDeduction(runtime);
+  if (deduction == null) warnings.push({ target: "fvr-runtime", label: "Total runtime", reason: "Missing runtime — check the YouTube duration." });
+  else if (deduction > 0) warnings.push({ target: "fvr-runtime", label: "Total runtime", reason: `${formatRuntime(runtime)} could trigger a ${deduction}% deduction — confirm the YouTube duration before grading.` });
+  else if (runtime != null && [660, 690, 751, 781].some((boundary) => Math.abs(runtime - boundary) <= 10)) {
+    warnings.push({ target: "fvr-runtime", label: "Total runtime", reason: "Within 10 seconds of a deduction boundary — confirm the YouTube duration." });
+  }
+  if (!students.length) warnings.push({ target: "fvr-presence", label: "Individual presence", reason: "No student screen-time estimates — check the roster and video." });
+  students.forEach((s, i) => {
+    const seconds = s.screenSeconds;
+    const missing = seconds == null || !Number.isFinite(seconds) || seconds < 0;
+    const reason = missing ? "Missing screen-time estimate — check the video."
+      : runtime != null && seconds > runtime ? "Screen time exceeds total runtime — check the video."
+      : seconds < STUDENT_MIN_SECONDS ? `${seconds}s estimated, below the ${STUDENT_MIN_SECONDS}s requirement — verify before deducting.`
+      : seconds <= STUDENT_MIN_SECONDS + 10 ? `${seconds}s estimated, close to the ${STUDENT_MIN_SECONDS}s requirement — spot-check.` : null;
+    if (reason) warnings.push({ target: `fvr-student-${i}`, label: s.name || "Unnamed student", reason });
+  });
+  rubric.forEach((r) => {
+    if (r.status !== "met") warnings.push({ target: `fvr-rubric-${r.key}`, label: RUBRIC_ROWS.find((x) => x.key === r.key)?.label ?? r.key,
+      reason: r.status === "not_met" ? "Gemini reported Not met — inspect the evidence before deducting." : "Needs review — check the evidence and video." });
+  });
+  return warnings.sort((a, b) => a.label.localeCompare(b.label));
+}
+
 export function defaultRubric(): RubricRow[] {
   return RUBRIC_ROWS.map((r) => ({ key: r.key, status: "needs_review", detail: "" }));
 }

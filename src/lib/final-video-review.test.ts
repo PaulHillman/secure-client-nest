@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import { strict as assert } from "node:assert";
-import { parseYouTubeVideoId, canonicalYouTubeUrl, normalizeGeminiSummary, runtimeDeduction, rubricFromFindings, meetsScreenTime } from "./final-video-review";
+import { parseYouTubeVideoId, canonicalYouTubeUrl, normalizeGeminiSummary, runtimeDeduction, rubricFromFindings, meetsScreenTime, videoReviewWarnings } from "./final-video-review";
 
 describe("parseYouTubeVideoId", () => {
   test("accepts watch and share URLs", () => {
@@ -59,5 +59,35 @@ describe("Gemini draft", () => {
     const g = normalizeGeminiSummary("nonsense", roster);
     assert.equal(g.runtimeSeconds, null);
     assert.ok(g.students.every((x) => x.screenSeconds === null));
+  });
+});
+
+describe("selective review warnings", () => {
+  const met = rubricFromFindings([]).map((r) => ({ ...r, status: "met" as const }));
+  test("ordinary estimates are not warnings", () => {
+    assert.deepEqual(videoReviewWarnings(720, [{ name: "Student", screenSeconds: 134 }], met, false), []);
+  });
+  test("missing, below-minimum and borderline screen times are flagged, not comfortable estimates", () => {
+    const students = [null, 87, 90, 100, 101].map((screenSeconds, i) => ({ name: String(i), screenSeconds }));
+    assert.deepEqual(videoReviewWarnings(720, students, met, false).map((w) => w.target), ["fvr-student-0", "fvr-student-1", "fvr-student-2", "fvr-student-3"]);
+    assert.equal(meetsScreenTime(students[2]!), true);
+  });
+  test("missing runtime, potential deductions and nearby boundaries are flagged", () => {
+    for (const seconds of [null, 659, 671, 700, 741, 751, 919]) {
+      assert.ok(videoReviewWarnings(seconds, [{ name: "Student", screenSeconds: 134 }], met, false).some((w) => w.target === "fvr-runtime"));
+    }
+    assert.equal(videoReviewWarnings(701, [{ name: "Student", screenSeconds: 134 }], met, false).length, 0);
+    assert.equal(runtimeDeduction(700), 0);
+  });
+  test("only unresolved or negative rubric findings are flagged", () => {
+    const rows = met.map((r, i) => ({ ...r, status: i === 0 ? "not_met" as const : i === 1 ? "needs_review" as const : r.status }));
+    assert.equal(videoReviewWarnings(720, [{ name: "Student", screenSeconds: 134 }], rows, false).length, 2);
+  });
+  test("verified reviews have no estimate warnings", () => {
+    assert.deepEqual(videoReviewWarnings(919, [{ name: "Student", screenSeconds: 87 }], rubricFromFindings([]), true), []);
+  });
+  test("missing roster and impossible screen time require checking", () => {
+    assert.ok(videoReviewWarnings(720, [], met, false).some((w) => w.target === "fvr-presence"));
+    assert.ok(videoReviewWarnings(720, [{ name: "Student", screenSeconds: 900 }], met, false).some((w) => w.target === "fvr-student-0"));
   });
 });
