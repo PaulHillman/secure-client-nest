@@ -295,6 +295,13 @@
       "when": 1796925330477,
       "tag": "0041_final_project_deductions",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797082368357,
+      "tag": "0042_scope_selected_requirement_and_completion_reads",
+      "breakpoints": true
     }
   ]
 }

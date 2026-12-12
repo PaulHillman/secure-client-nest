@@ -1,4 +1,6 @@
 # Roadmap
+- [x] Restrict the two selected read policies to relevant sections/teams and instructors
+- [x] Exercise student, instructor and anonymous access; update only the selected findings
 - [x] Add live template coverage counts and missing-team details excluding test teams
 - [x] Apply the same coverage checks to agendas, group norms, peer reviews, and every other template category
 - [x] Schedule and verify weekly template synchronization checks without distributing files
